@@ -319,6 +319,16 @@ const wishes = [
 ];
 
 function safe(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const seededCategoryById=new Map(wishes.map(w=>[String(w.id),w.category]));
+function categoryFromId(id){
+ const v=String(id??"").trim().toUpperCase();
+ if(v.startsWith("Д-")||v.startsWith("D-"))return "children";
+ if(v.startsWith("Р-")||v.startsWith("P-"))return "parents";
+ if(v.startsWith("В-")||v.startsWith("V-"))return "alumni";
+ if(v.startsWith("А-")||v.startsWith("A-"))return "admin";
+ if(v.startsWith("СП-")||v.startsWith("SP-"))return "partners";
+ return "";
+}
 function categoryKey(value){
  const raw=String(value??"").trim().toLowerCase();
  const aliases={
@@ -332,7 +342,7 @@ function categoryKey(value){
  return Object.keys(categories).includes(raw)?raw:"";
 }
 function fromRow(r){
- const cat=categoryKey(r.wish_group);
+ const cat=categoryKey(r.wish_group)||seededCategoryById.get(String(r.id))||categoryFromId(r.id);
  const claimedBy=categoryKey(r.claimed_category);
  return {id:r.id,category:cat,color:categories[cat]?.color||"free",title:r.title,description:r.description,taken:!!r.is_claimed,executor:claimedBy?categories[claimedBy].name:(r.claimed_category||"")};
 }
@@ -427,7 +437,7 @@ function renderBookingHistory(){
 }
 function renderAdminWishList(){const root=document.getElementById("admin-wish-list");if(!root)return;const q=(document.getElementById("admin-search")?.value||"").toLowerCase();root.innerHTML="";wishes.filter(w=>(w.id+" "+w.title).toLowerCase().includes(q)).forEach(w=>{const el=document.createElement("div");el.className="admin-card";el.innerHTML=`<strong>${safe(w.id)} · ${safe(w.title)}</strong><p class="admin-small">${w.taken?"Занят":"Свободен"} · ${safe(categories[w.category]?.name||"")}</p><div class="admin-actions"><button class="secondary" data-edit="${safe(w.id)}">Редактировать</button>${w.taken?`<button class="secondary" data-release="${safe(w.id)}">Освободить шар</button>`:""}<button class="secondary" data-delete="${safe(w.id)}">Удалить</button></div>`;root.appendChild(el)});root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editWish(b.dataset.edit));root.querySelectorAll("[data-release]").forEach(b=>b.onclick=()=>releaseWish(b.dataset.release));root.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteWish(b.dataset.delete))}
 async function editWish(id){const w=wishes.find(x=>x.id===id);const title=prompt("Название / загадка:",w.title);if(title===null)return;const description=prompt("Описание подарка:",w.description);if(description===null)return;const {error}=await db.from("wishes").update({title:title.trim(),description:description.trim()}).eq("id",id);if(error)alert(error.message);else await renderAdminPanel()}
-async function releaseWish(id){if(!confirm("Освободить этот шар?"))return;const {error}=await db.from("wishes").update({is_claimed:false,claimed_category:null,claimed_at:null}).eq("id",id);if(error)alert(error.message);else await renderAdminPanel()}
+async function releaseWish(id){if(!confirm("Освободить этот шар?"))return;const {error}=await db.rpc("release_wish",{p_wish_id:id});if(error){alert("Не удалось освободить шар: "+error.message);return}await refreshData();await renderAdminPanel()}
 async function deleteWish(id){if(!confirm("Удалить желание "+id+"? Это действие нельзя отменить."))return;const {error}=await db.from("wishes").delete().eq("id",id);if(error)alert(error.message);else await renderAdminPanel()}
 function exportCSV(){const rows=[["ID","Категория желания","Название","Описание","Статус","Категория исполнителя"],...wishes.map(w=>[w.id,categories[w.id.startsWith("Д-")?"children":w.id.startsWith("Р-")?"parents":w.id.startsWith("В-")?"alumni":w.id.startsWith("А-")?"admin":"partners"].name,w.title,w.description,w.taken?"Выбрано":"Свободно",w.taken?(categories[w.category]?.name||""):""])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="elka-nashih-zhelaniy.csv";a.click();URL.revokeObjectURL(a.href)}
 document.getElementById("close").addEventListener("click",closeModal);overlay.addEventListener("click",e=>{if(e.target===overlay)closeModal()});document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(overlay.classList.contains("open"))closeModal();if(adminOverlay.classList.contains("open"))closeAdmin()}});document.getElementById("admin-open").onclick=openAdmin;document.getElementById("admin-close").onclick=closeAdmin;adminOverlay.addEventListener("click",e=>{if(e.target===adminOverlay)closeAdmin()});
