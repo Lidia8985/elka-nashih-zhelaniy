@@ -109,6 +109,15 @@ h1{font:normal clamp(38px,6vw,68px)/1.08 Georgia,serif;color:#f4d99b;margin:22px
 .baubles{position:absolute;inset:0;z-index:12}
 .bauble{position:absolute;width:clamp(35px,5.8vw,52px);height:clamp(35px,5.8vw,52px);border:2px solid #ffffffc9;border-radius:50%;display:grid;place-items:center;padding:0;color:#fff;font-size:10px;font-weight:bold;box-shadow:inset -7px -8px 12px #0006,inset 4px 4px 9px #ffffff88,0 5px 15px #0009,0 0 0 1px #fff3;transition:transform .22s,filter .22s,opacity .22s;animation:swing 3.6s ease-in-out infinite;transform-origin:50% -8px;z-index:5}
 .bauble:before{content:"";position:absolute;width:11px;height:7px;background:linear-gradient(90deg,#8b6a35,#f9e4a0,#9b7438);border:1px solid #f8e5a5;border-radius:3px 3px 1px 1px;top:-8px;left:50%;transform:translateX(-50%)}
+.bauble[data-tooltip]{position:absolute}
+.bauble[data-tooltip]:hover:after,.bauble[data-tooltip]:focus-visible:after{
+ content:attr(data-tooltip);position:absolute;left:50%;bottom:calc(100% + 13px);transform:translateX(-50%);
+ z-index:40;width:max-content;max-width:min(260px,70vw);white-space:normal;text-align:center;
+ padding:8px 11px;border:1px solid #e7c477;border-radius:9px;
+ background:#09251f;color:#fff7df;font-size:12px;font-weight:600;line-height:1.35;
+ box-shadow:0 5px 18px #000b;pointer-events:none;opacity:1;
+}
+
 .bauble:after{content:"";position:absolute;left:20%;top:13%;width:30%;height:22%;border-radius:50%;background:#ffffffb8;filter:blur(2px);transform:rotate(-35deg);pointer-events:none}
 .bauble:hover:not(.taken){transform:translate(-50%,-50%) scale(1.23)!important;z-index:10;filter:brightness(1.22);box-shadow:0 0 19px currentColor,inset 0 0 9px #fff6;animation-play-state:paused}
 @keyframes swing{0%,100%{rotate:-3deg}50%{rotate:3deg}}
@@ -312,7 +321,31 @@ const wishes = [
 function safe(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function fromRow(r){const cat=r.claimed_category||r.wish_group;return {id:r.id,category:cat,color:categories[cat]?.color||"free",title:r.title,description:r.description,taken:!!r.is_claimed,executor: r.claimed_category?categories[r.claimed_category]?.name||"":""}}
 function renderLegend(){const root=document.getElementById("legend");root.innerHTML="";Object.entries(categories).forEach(([key,c])=>{const n=wishes.filter(w=>w.taken&&w.category===key).length;const el=document.createElement("div");el.className="legend-item";el.innerHTML=`<span class="dot" style="background:var(--${c.color})"></span><span>${c.name}</span><b>${n}</b>`;root.appendChild(el)})}
-function renderTree(){const root=document.getElementById("baubles");root.innerHTML="";const rows=[3,5,6,7,8,9,10,10],ys=[7,18,29,40,51,62,73,84];let k=0;rows.forEach((amount,r)=>{const spread=27+r*5.8;for(let i=0;i<amount&&k<wishes.length;i++,k++){const w=wishes[k],el=document.createElement("button");el.type="button";el.className=`bauble ${w.taken?w.color:"free"}${w.taken?" taken":""}`;const x=50+(i-(amount-1)/2)*(spread/Math.max(1,amount-1));el.style.left=x+"%";el.style.top=ys[r]+"%";el.style.transform="translate(-50%,-50%)";el.style.animationDelay=`${-(k%8)*.31}s`;el.innerHTML=`<span>${k+1}</span>`;el.title=`${w.id} — ${w.taken?"Уже выбрано":"Свободный шар"}`;el.setAttribute("aria-label",`${w.id}: ${w.title}. ${w.taken?"Уже выбрано":"Свободно"}`);el.addEventListener("click",()=>openWish(w.id));root.appendChild(el)}})}
+function renderTree(){
+ const root=document.getElementById("baubles");root.innerHTML="";
+ const rows=[3,5,6,7,8,9,10,10],ys=[7,18,29,40,51,62,73,84];
+ // Перемешиваем желания, чтобы цвета категорий распределялись по всей ёлке.
+ const mixed=[...wishes];
+ for(let i=mixed.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[mixed[i],mixed[j]]=[mixed[j],mixed[i]];}
+ let k=0;
+ rows.forEach((amount,r)=>{
+  const spread=27+r*5.8;
+  for(let i=0;i<amount&&k<mixed.length;i++,k++){
+   const w=mixed[k],el=document.createElement("button");el.type="button";
+   // Цвет шара соответствует его категории всегда, а не только после бронирования.
+   el.className=`bauble ${w.color}${w.taken?" taken":""}`;
+   const x=50+(i-(amount-1)/2)*(spread/Math.max(1,amount-1));
+   el.style.left=x+"%";el.style.top=ys[r]+"%";el.style.transform="translate(-50%,-50%)";
+   el.style.animationDelay=`${-(k%8)*.31}s`;
+   el.innerHTML=`<span>${k+1}</span>`;
+   const cat=categories[w.category]||categories.children;
+   const tip=`${w.title} · ${cat.name}${w.taken?" · Уже выбрано":" · Свободно"}`;
+   el.dataset.tooltip=tip;el.title=tip;
+   el.setAttribute("aria-label",`${w.id}: ${tip}`);
+   el.addEventListener("click",()=>openWish(w.id));root.appendChild(el);
+  }
+ });
+}
 function updateStats(){const n=wishes.filter(w=>w.taken).length;document.getElementById("total").textContent=wishes.length;document.getElementById("taken").textContent=n;document.getElementById("free").textContent=wishes.length-n}
 const overlay=document.getElementById("overlay"),body=document.getElementById("modal-body");let active=null,step="riddle",siteOpen=true;
 function openWish(id){active=wishes.find(w=>w.id===id);if(!active)return;step="riddle";renderModal();overlay.classList.add("open");document.body.style.overflow="hidden"}
